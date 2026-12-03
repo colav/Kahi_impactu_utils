@@ -130,3 +130,55 @@ def test_one_word_parts_resolve_only_to_preferred_country():
     assert (result.rule, [item["id"] for item in result.affiliations]) == (
         "multi", ["03bp5hc83", "04fybn584"]
     )
+
+
+def test_conjunction_inside_a_name_is_not_a_separator():
+    resolver = AffiliationNameResolver([
+        affiliation("047179s14", "Universidad Nacional Abierta y a Distancia"),
+        affiliation("02gz76y84", "Universidad Nacional Abierta", country="VE", city="Caracas"),
+        affiliation("01r0dam38", "Corporación Universitaria Minuto de Dios"),
+        affiliation("05gsrh908", "Ecopetrol (Colombia)", types=("company",)),
+        affiliation("00xc1d948", "Universidad Industrial de Santander", city="Bucaramanga"),
+    ])
+    result = resolver.resolve(
+        "UNIVERSIDAD NACIONAL ABIERTA Y A DISTANCIA - UNAD - "
+        "CORPORACIÓN UNIVERSITARIA MINUTO DE DIOS - UNIMINUTO"
+    )
+    assert (result.rule, [item["id"] for item in result.affiliations]) == (
+        "multi", ["047179s14", "01r0dam38"]
+    )
+    result = resolver.resolve("Ecopetrol S.A. y Universidad Industrial de Santander")
+    assert [item["id"] for item in result.affiliations] == ["05gsrh908", "00xc1d948"]
+
+
+def test_conjunction_followed_by_a_linking_word_continues_the_name():
+    resolver = AffiliationNameResolver([
+        affiliation("000y6ah26", "Centro de Investigaciones", country="EC", city="Quito"),
+        affiliation("00xc1d948", "Universidad Industrial de Santander", city="Bucaramanga"),
+    ])
+    result = resolver.resolve(
+        "UNIVERSIDAD INDUSTRIAL DE SANTANDER, CENTRO DE INVESTIGACIONES Y DE ESTUDIOS "
+        "AVANZADOS DEL INSTITUTO POLITECNICO"
+    )
+    assert [item["id"] for item in result.affiliations] == ["00xc1d948"]
+    resolver = AffiliationNameResolver([
+        affiliation("030kw0b65", "Universidad de Medellín", city="Medellín"),
+        affiliation("00t8evd13", "Universidad de San Buenaventura"),
+        affiliation("IUA_78f7f053ee8f", "Universidad De San Buenaventura - Medellin",
+                    city="Medellín"),
+    ])
+    result = resolver.resolve(
+        "UNIVERSIDAD DE MEDELLÍN y la UNIVERSIDAD DE SAN BUENAVENTURA SECCIONAL MEDELLÍN"
+    )
+    assert [item["id"] for item in result.affiliations] == ["030kw0b65", "00t8evd13"]
+
+
+def test_hyphen_before_an_institution_head_separates_names():
+    resolver = AffiliationNameResolver([
+        affiliation("03bp5hc83", "Universidad de Antioquia", city="Medellín"),
+        affiliation("00cgxvb39", "Universidad de Caldas", city="Manizales"),
+    ])
+    result = resolver.resolve("Universidad de Antioquia-Universidad de Caldas")
+    assert (result.rule, [item["id"] for item in result.affiliations]) == (
+        "multi", ["03bp5hc83", "00cgxvb39"]
+    )

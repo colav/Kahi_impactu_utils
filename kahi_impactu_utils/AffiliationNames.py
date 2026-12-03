@@ -43,7 +43,18 @@ COUNTRY_TAIL_RE = re.compile(r"\s*\([^)]*\)\s*$")
 CAMPUS_RE = re.compile(
     r"\s*[-,]?\s*\b(?:sede|seccional|campus|vicerrector[ií]a regional)\b.*$", re.I
 )
-PIECE_RE = re.compile(r"\s+-\s+|(?<=\.)-|\s*[,;()/]\s*|\s+(?:y|&|and)\s+", re.I)
+# " - ", "S.A.-ICP", "Antioquia-Universidad de Caldas" (a hyphen without spaces
+# only before an institution head), and punctuation
+PIECE_RE = re.compile(
+    r"\s+-\s+|(?<=\.)-|(?<=\w)-(?=(?:universi|institut|corporaci|fundaci|centro|hospital)\w*\b)"
+    r"|\s*[,;()/]\s*",
+    re.I,
+)
+CONJUNCTION_RE = re.compile(r"\s+(?:y|&|and)\s+", re.I)
+# a part after "y" that starts with one of these continues the same name
+# ("... Investigaciones y de Estudios Avanzados", "Abierta y a Distancia")
+# (prepositions only: "y la Universidad ..." still lists two institutions)
+LINK_WORDS = {"de", "del", "a", "da", "do", "dos", "das", "der", "of", "en", "para", "y"}
 STOPWORDS = {
     "de", "del", "la", "las", "el", "los", "y", "e", "of", "the", "and", "para",
     "en", "da", "do", "dos", "das", "der", "und", "a",
@@ -75,7 +86,9 @@ def legal_key(value: Any) -> str:
 
 def token_key(value: Any) -> str:
     words = [ABBREVIATIONS.get(word, word) for word in legal_key(value).split()]
-    words = sorted({word for word in words if word not in STOPWORDS})
+    # repeated words count: "Universidad de Medellín y la Universidad de San
+    # Buenaventura" must not equal "Universidad de San Buenaventura - Medellín"
+    words = sorted(word for word in words if word not in STOPWORDS)
     return " ".join(words) if len(words) >= 2 else ""
 
 
@@ -184,7 +197,23 @@ class AffiliationNameResolver:
         return identifier
 
     def _pieces(self, value: str) -> list[str]:
-        pieces = [piece.strip() for piece in PIECE_RE.split(value)]
+        """Parts of a name: split on punctuation, then on "y"/"&"/"and" only
+        when the part is not itself one name ("Instituto de Seguridad y
+        Servicios Sociales ...") and no part after the conjunction starts with
+        a linking word ("Universidad Nacional Abierta y a Distancia")."""
+        pieces = []
+        for part in PIECE_RE.split(value):
+            part = part.strip()
+            parts = [piece.strip() for piece in CONJUNCTION_RE.split(part)]
+            if len(parts) > 1 and self._unique(part) is None \
+                    and self._unique(CAMPUS_RE.sub("", part)) is None \
+                    and not any(
+                        (name_key(piece).split() or [""])[0] in LINK_WORDS
+                        for piece in parts[1:]
+                    ):
+                pieces += parts
+            else:
+                pieces.append(part)
         return [
             piece for piece in pieces
             if len(name_key(piece)) >= 6 and name_key(piece) not in self.cities
