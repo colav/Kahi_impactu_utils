@@ -209,8 +209,7 @@ class AffiliationNameResolver:
                     and self._unique(CAMPUS_RE.sub("", part)) is None \
                     and not any(
                         (name_key(piece).split() or [""])[0] in LINK_WORDS
-                        for piece in parts[1:]
-                    ):
+                        for piece in parts[1:]):
                 pieces += parts
             else:
                 pieces.append(part)
